@@ -1,0 +1,38 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'app.adshield.home'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "app.adshield.home"
+        minSdkVersion 26
+        targetSdkVersion 36
+        versionCode 1
+        versionName "0.1.0"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            def signingFile = project.file('../signing.properties')
+            if (signingFile.exists()) {
+                def props = new Properties()
+                signingFile.withInputStream { props.load(it) }
+                signingConfig signingConfigs.create('localRelease') {
+                    storeFile project.file(props.getProperty('storeFile'))
+                    storePassword props.getProperty('storePassword')
+                    keyAlias props.getProperty('keyAlias')
+                    keyPassword props.getProperty('keyPassword')
+                }
+            }
+        }
+    }
+}
+
+dependencies { testImplementation 'junit:junit:4.13.2' }

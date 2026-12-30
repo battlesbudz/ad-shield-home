@@ -1,0 +1,58 @@
+name: Build Android app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Configure optional release signing
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+            printf 'storeFile=../release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > signing.properties
+          fi
+      - run: ./gradlew --no-daemon testDebugUnitTest
+      - run: ./gradlew --no-daemon assembleRelease
+      - name: Name APK and read version
+        id: release
+        run: |
+          APP_VERSION=$(sed -n 's/.*versionName "\([^"]*\)".*/\1/p' app/build.gradle | head -1)
+          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          cp app/build/outputs/apk/release/app-release.apk "ad-shield-home-${APP_VERSION}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ad-shield-home-${{ steps.release.outputs.version }}
+          path: ad-shield-home-${{ steps.release.outputs.version }}.apk
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP_VERSION='${{ steps.release.outputs.version }}'
+          TAG="v${APP_VERSION}"
+          TITLE="Ad Shield Home ${APP_VERSION}"
+          NOTES="Ad Shield Home ${APP_VERSION}. One front door for Ad Shield, ad-free YouTube setup, and Spotube. Licensed under GPL-3.0."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+            gh release upload "$TAG" "ad-shield-home-${APP_VERSION}.apk" --clobber
+          else
+            gh release create "$TAG" "ad-shield-home-${APP_VERSION}.apk" --title "$TITLE" --notes "$NOTES"
+          fi
