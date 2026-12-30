@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     private void component(String cls) { try { Intent i=new Intent(); i.setClassName("app.adshield.blocker",cls); startActivity(i); } catch(Exception e){toast("That Ad Shield screen is not available.");} }
     private void toast(String s) { Toast.makeText(this,s,Toast.LENGTH_SHORT).show(); }
 
-    private static class Shield { boolean installed, query; int blocking; long blocked, ads, trackers, unknown, bad, time; String app,domain,list; }
+    static final class Shield { boolean installed, query; int blocking; long blocked, ads, trackers, unknown, bad, time; String app,domain,list; }
     static Shield readShield(Activity a) {
         Shield s=new Shield(); try { PackageInfo p=a.getPackageManager().getPackageInfo("app.adshield.blocker",0); s.installed=true; } catch(Exception e){return s;}
         Cursor c=null; try {
