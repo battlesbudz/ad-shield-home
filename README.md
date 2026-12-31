@@ -20,7 +20,7 @@ The update checker runs only when you tap its button. It checks GitHub release m
 
 Requires Java 17 and Android SDK platform 36. Run `./gradlew testDebugUnitTest` and `./gradlew assembleRelease`. Optional local signing can be configured with `../signing.properties` using `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` properties.
 
-Size: measured at release
+Size: 20,224 bytes (0.1.0 release APK)
 
 ## License
 
