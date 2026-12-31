@@ -71,14 +71,14 @@ public class MainActivity extends Activity {
     private String version(String pkg) { try { PackageInfo i=getPackageManager().getPackageInfo(pkg,0); return i.versionName==null?"version unknown":i.versionName; } catch(Exception e){return "";} }
     private void launch(String pkg) { try { Intent i=getPackageManager().getLaunchIntentForPackage(pkg); if(i==null) throw new Exception(); startActivity(i); } catch(Exception e){ toast("Could not open that app."); } }
     private void external(String url) { try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))); } catch(Exception e){toast("Could not open the link.");} }
-    private void component(String cls) { try { Intent i=new Intent(); i.setClassName("app.adshield.blocker",cls); startActivity(i); } catch(Exception e){toast("That Ad Shield screen is not available.");} }
+    private void component(String cls) { try { Intent i=new Intent(); i.setClassName(Packages.AD_SHIELD,cls); startActivity(i); } catch(Exception e){toast("That Ad Shield screen is not available.");} }
     private void toast(String s) { Toast.makeText(this,s,Toast.LENGTH_SHORT).show(); }
 
     static final class Shield { boolean installed, query; int blocking; long blocked, ads, trackers, unknown, bad, time; String app,domain,list; }
     static Shield readShield(Activity a) {
-        Shield s=new Shield(); try { PackageInfo p=a.getPackageManager().getPackageInfo("app.adshield.blocker",0); s.installed=true; } catch(Exception e){return s;}
+        Shield s=new Shield(); try { PackageInfo p=a.getPackageManager().getPackageInfo(Packages.AD_SHIELD,0); s.installed=true; } catch(Exception e){return s;}
         Cursor c=null; try {
-            c=a.getContentResolver().query(Uri.parse("content://app.adshield.blocker.status"),null,null,null,null);
+            c=a.getContentResolver().query(Uri.parse("content://"+Packages.AD_SHIELD+".status"),null,null,null,null);
             if(c!=null && c.moveToFirst()) { s.query=true; s.blocking=c.getInt(c.getColumnIndexOrThrow("blocking")); s.blocked=c.getLong(c.getColumnIndexOrThrow("blocked_today")); s.ads=c.getLong(c.getColumnIndexOrThrow("ads")); s.trackers=c.getLong(c.getColumnIndexOrThrow("trackers")); s.unknown=c.getLong(c.getColumnIndexOrThrow("unknown")); s.bad=c.getLong(c.getColumnIndexOrThrow("known_bad")); s.app=str(c,"latest_known_bad_app"); s.domain=str(c,"latest_known_bad_domain"); s.list=str(c,"latest_known_bad_list"); s.time=c.getLong(c.getColumnIndexOrThrow("latest_known_bad_time")); }
         } catch(Exception ignored) { s.query=false; } finally { if(c!=null)c.close(); } return s;
     }
@@ -86,30 +86,30 @@ public class MainActivity extends Activity {
     private void renderGames() {
         gamesBody.removeViews(1,gamesBody.getChildCount()-1); Shield s=readShield(this);
         if(!s.installed) { dotLine(gamesBody,"Ad Shield · not installed",false,true); addButton(gamesBody,"Get Ad Shield",()->external("https://github.com/battlesbudz/ad-shield/releases/latest")); return; }
-        line(gamesBody,"Ad Shield","Installed · "+version("app.adshield.blocker"));
+        line(gamesBody,"Ad Shield","Installed · "+version(Packages.AD_SHIELD));
         if(!s.query) dotLine(gamesBody,"Live status unavailable · update Ad Shield to see live status",false,false);
         else { dotLine(gamesBody,"Blocking "+(s.blocking==1?"on":"off"),s.blocking==1,s.blocking!=1); line(gamesBody,"Blocked today",String.valueOf(s.blocked)); line(gamesBody,"X-ray totals","Ads "+s.ads+" · trackers "+s.trackers+" · unknown "+s.unknown+" · known-bad "+s.bad);
             if(s.bad>0 && (!s.domain.isEmpty() || !s.app.isEmpty())) { String who=s.app.isEmpty()?"unknown app":s.app; if(s.time>0) who += ", "+DateFormat.getDateTimeInstance().format(new Date(s.time)); line(gamesBody,"Latest known-bad",(s.domain.isEmpty()?"unknown domain":s.domain)+" in "+who+" — a reason to look, not an accusation"); }
         }
-        addButton(gamesBody,"Open Ad Shield",()->launch("app.adshield.blocker")); addButton(gamesBody,"Doctor",()->component("dnsfilter.android.DoctorActivity")); addButton(gamesBody,"X-ray report",()->component("dnsfilter.android.XRayActivity"));
+        addButton(gamesBody,"Open Ad Shield",()->launch(Packages.AD_SHIELD)); addButton(gamesBody,"Doctor",()->component("dnsfilter.android.DoctorActivity")); addButton(gamesBody,"X-ray report",()->component("dnsfilter.android.XRayActivity"));
     }
 
-    private String patchedPackage() { String[] c={"app.morphe.android.youtube","com.google.android.youtube.morphe","app.revanced.android.youtube","com.google.android.youtube"}; for(String p:c) if(p.contains("morphe") && installed(p)) return p; try { for(PackageInfo i:getPackageManager().getInstalledPackages(0)) { String n=i.packageName.toLowerCase(); if(n.contains("morphe")&&n.contains("youtube"))return i.packageName; } } catch(Exception ignored){} return ""; }
+    private String patchedPackage() { String p=Packages.firstInstalled(getPackageManager(),Packages.PATCHED_YOUTUBE); if(!p.isEmpty())return p; try { for(PackageInfo i:getPackageManager().getInstalledPackages(0)) { String n=i.packageName.toLowerCase(); if(n.contains("morphe")&&n.contains("youtube"))return i.packageName; } } catch(Exception ignored){} return ""; }
     private void renderTube() {
-        tubeBody.removeViews(1,tubeBody.getChildCount()-1); String patched=patchedPackage(); boolean setup=installed("app.adfreetube.setup"), micro=installed("app.morphe.android.gms");
+        tubeBody.removeViews(1,tubeBody.getChildCount()-1); String patched=patchedPackage(); boolean setup=installed(Packages.TUBE_SETUP), micro=installed(Packages.MICROG);
         boolean tubeReady=!patched.isEmpty()&&micro;
         dotLine(tubeBody,"Patched YouTube · "+(patched.isEmpty()?"missing":"present · "+version(patched)),tubeReady,!setup&&patched.isEmpty());
-        dotLine(tubeBody,"MicroG · "+(micro?"present · "+version("app.morphe.android.gms"):"missing"),tubeReady,!setup&&patched.isEmpty());
-        dotLine(tubeBody,"Tube Setup · "+(setup?"present · "+version("app.adfreetube.setup"):"missing"),false,!setup);
+        dotLine(tubeBody,"MicroG · "+(micro?"present · "+version(Packages.MICROG):"missing"),tubeReady,!setup&&patched.isEmpty());
+        dotLine(tubeBody,"Tube Setup · "+(setup?"present · "+version(Packages.TUBE_SETUP):"missing"),setup,!setup);
         dotLine(tubeBody,patched.isEmpty()?(setup?"Setup needs finishing":"YouTube setup not installed"):micro?"YouTube and MicroG present":"MicroG helper missing",tubeReady,!setup&&patched.isEmpty());
         dotLine(tubeBody,"Patch freshness: unknown — open Tube Setup to check",false,false);
         if(setup && patched.isEmpty()) line(tubeBody,"Setup","Setup is not finished yet.");
         addButton(tubeBody,"Open YouTube",()->{if(patched.isEmpty())toast("Patched YouTube is not installed.");else launch(patched);});
-        addButton(tubeBody,setup?"Open Tube Setup / Re-run setup":"Get Tube Setup",()->{if(setup)launch("app.adfreetube.setup");else external("https://github.com/battlesbudz/morphe-manager/releases/latest");});
+        addButton(tubeBody,setup?"Open Tube Setup / Re-run setup":"Get Tube Setup",()->{if(setup)launch(Packages.TUBE_SETUP);else external("https://github.com/battlesbudz/morphe-manager/releases/latest");});
     }
 
     private void renderMusic() {
-        musicBody.removeViews(1,musicBody.getChildCount()-1); String pkg=installed("oss.krtirtho.spotube")?"oss.krtirtho.spotube":installed("com.github.KRTirtho.spotube")?"com.github.KRTirtho.spotube":""; boolean present=!pkg.isEmpty();
+        musicBody.removeViews(1,musicBody.getChildCount()-1); String pkg=Packages.firstInstalled(getPackageManager(),Packages.SPOTUBE); boolean present=!pkg.isEmpty();
         boolean all=true; for(int i=0;i<3;i++){ final int ix=i; CheckBox c=new CheckBox(this); c.setText(new String[]{"Streaming quality set to 96 kbps","Smart transitions off","Music caching on"}[i]); c.setChecked(getSharedPreferences(PREFS,0).getBoolean(MUSIC_KEYS[i],false)); c.setOnCheckedChangeListener((v,on)->{getSharedPreferences(PREFS,0).edit().putBoolean(MUSIC_KEYS[ix],on).apply(); renderMusic();}); musicBody.addView(c); all &= c.isChecked(); }
         dotLine(musicBody,"Spotube · "+(present?"present · "+version(pkg)+(all?" · settings confirmed by you":""):"missing"),present&&all,!present);
         line(musicBody,"Confirmed by you","This app cannot read Spotube's settings.");
@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
     private void checkUpdates() {
         updateBody.removeViews(1,updateBody.getChildCount()-1); updateBody.addView(text("Checking releases…",14,Color.DKGRAY,false));
         new Thread(() -> { String[] result=new String[repos.length], urls=new String[repos.length];
-            for(int i=0;i<repos.length;i++){ try { HttpURLConnection c=(HttpURLConnection)new URL("https://api.github.com/repos/"+repos[i]+"/releases/latest").openConnection(); c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent","Ad-Shield-Home/0.1.0"); c.setRequestProperty("Accept","application/vnd.github+json"); BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8")); StringBuilder b=new StringBuilder(); String line; while((line=r.readLine())!=null)b.append(line); r.close(); c.disconnect(); String tag=Versioning.parseTag(b.toString()); urls[i]=Versioning.parseHtmlUrl(b.toString()); String pkg=new String[]{"app.adshield.blocker","app.adfreetube.setup","app.adshield.home","oss.krtirtho.spotube"}[i]; if(tag.isEmpty())result[i]="could not check"; else if(!installed(pkg))result[i]="not installed · latest v"+tag; else result[i]=Versioning.compare(version(pkg),tag)>=0?"up to date":"update available: v"+tag; } catch(Exception e){result[i]="could not check";} }
+            for(int i=0;i<repos.length;i++){ try { HttpURLConnection c=(HttpURLConnection)new URL("https://api.github.com/repos/"+repos[i]+"/releases/latest").openConnection(); c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent","Ad-Shield-Home/0.1.1"); c.setRequestProperty("Accept","application/vnd.github+json"); BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8")); StringBuilder b=new StringBuilder(); String line; while((line=r.readLine())!=null)b.append(line); r.close(); c.disconnect(); String tag=Versioning.parseTag(b.toString()); urls[i]=Versioning.parseHtmlUrl(b.toString()); String pkg=i==0?Packages.AD_SHIELD:i==1?Packages.TUBE_SETUP:i==2?Packages.HUB:Packages.firstInstalled(getPackageManager(),Packages.SPOTUBE); if(tag.isEmpty())result[i]="could not check"; else if(pkg.isEmpty()||!installed(pkg))result[i]="not installed · latest v"+tag; else result[i]=Versioning.compare(version(pkg),tag)>=0?"up to date":"update available: v"+tag; } catch(Exception e){result[i]="could not check";} }
             runOnUiThread(()->{ updateBody.removeViews(1,updateBody.getChildCount()-1); for(int i=0;i<result.length;i++){ final String url=urls[i]; TextView t=text(updateNames[i]+" · "+result[i],14,result[i].startsWith("update available")?Color.rgb(175,115,0):Color.DKGRAY,false); if(result[i].startsWith("update available")&&url!=null&&!url.isEmpty())t.setOnClickListener(v->external(url)); updateBody.addView(t); } });
         }).start();
     }
