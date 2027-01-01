@@ -26,12 +26,16 @@ import java.util.Date;
 public class MainActivity extends Activity {
     static final String PREFS = "home";
     static final String[] MUSIC_KEYS = {"music_quality", "music_transitions", "music_cache"};
-    private LinearLayout root, gamesBody, tubeBody, musicBody, updateBody;
-    private final String[] repos = {"battlesbudz/ad-shield", "battlesbudz/morphe-manager", "battlesbudz/ad-shield-home", "team-spotube/spotube"};
-    private final String[] updateNames = {"Ad Shield", "Tube Setup", "Ad Shield Home", "Spotube"};
+    private LinearLayout root, gamesBody, tubeBody, musicBody, updateBody, updateRows;
+    // Static so rotation / rapid reopening shares one check, its results,
+    // and its debounce clock instead of starting over each time.
+    private static boolean updateInFlight;
+    private static long lastUpdateStartedMs;
+    private static String lastUpdateSnapshot;
+    private static String[] lastUpdateRows;
 
     @Override public void onCreate(Bundle b) { super.onCreate(b); current=this; build(); }
-    @Override protected void onResume() { super.onResume(); if (root != null) refresh(); }
+    @Override protected void onResume() { super.onResume(); if (root != null) { refresh(); renderUpdateRows(lastUpdateRows); maybeCheckUpdates(false); } }
 
     private void build() {
         ScrollView scroll = new ScrollView(this);
@@ -41,8 +45,9 @@ public class MainActivity extends Activity {
         root.addView(text("One front door for your privacy tools", 15, Color.DKGRAY, false));
         gamesBody = card("GAMES · AD SHIELD"); tubeBody = card("YOUTUBE"); musicBody = card("MUSIC · SPOTUBE");
         Button wizard = button("Setup guide"); wizard.setOnClickListener(v -> startActivity(new Intent(this, WizardActivity.class))); root.addView(wizard);
-        updateBody = card("UPDATES"); Button check = button("Check for updates"); check.setOnClickListener(v -> checkUpdates()); updateBody.addView(check);
-        refresh();
+        updateBody = card("UPDATES"); Button check = button("Check for updates"); check.setOnClickListener(v -> maybeCheckUpdates(true)); updateBody.addView(check);
+        updateRows = new LinearLayout(this); updateRows.setOrientation(LinearLayout.VERTICAL); updateBody.addView(updateRows);
+        refresh(); renderUpdateRows(lastUpdateRows);
     }
 
     private LinearLayout card(String heading) {
@@ -116,12 +121,71 @@ public class MainActivity extends Activity {
         addDownload(musicBody,Installer.SPOTUBE);
     }
 
-    private void checkUpdates() {
-        updateBody.removeViews(1,updateBody.getChildCount()-1); updateBody.addView(text("Checking releases…",14,Color.DKGRAY,false));
-        final Installer.Piece[] pieces={Installer.AD_SHIELD,Installer.TUBE_SETUP,Installer.HUB,Installer.SPOTUBE};
-        new Thread(() -> { String[] result=new String[repos.length];
-            for(int i=0;i<repos.length;i++){ try { HttpURLConnection c=(HttpURLConnection)new URL("https://api.github.com/repos/"+repos[i]+"/releases/latest").openConnection(); c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent","Ad-Shield-Home/0.1.2"); c.setRequestProperty("Accept","application/vnd.github+json"); BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8")); StringBuilder b=new StringBuilder(); String line; while((line=r.readLine())!=null)b.append(line); r.close(); c.disconnect(); String tag=Versioning.parseTag(b.toString()); String pkg=i==0?Packages.AD_SHIELD:i==1?Packages.TUBE_SETUP:i==2?Packages.HUB:Packages.firstInstalled(getPackageManager(),Packages.SPOTUBE); if(tag.isEmpty())result[i]="could not check"; else if(pkg.isEmpty()||!installed(pkg))result[i]="not installed · latest v"+tag; else result[i]=Versioning.compare(version(pkg),tag)>=0?"up to date":"update available: v"+tag; } catch(Exception e){result[i]="could not check";} }
-            runOnUiThread(()->{ updateBody.removeViews(1,updateBody.getChildCount()-1); Button check=button("Check for updates"); check.setOnClickListener(v->checkUpdates()); updateBody.addView(check); for(int i=0;i<result.length;i++){ TextView t=text(updateNames[i]+" · "+result[i],14,result[i].startsWith("update available")?Color.rgb(175,115,0):Color.DKGRAY,false); updateBody.addView(t); addDownload(updateBody,pieces[i]); } });
+    private String installedVersion(Installer.Piece piece) {
+        String pkg = Packages.firstInstalled(getPackageManager(), piece.expectedPackages);
+        return pkg.isEmpty() ? "" : version(pkg);
+    }
+    private String updateSnapshot(Installer.Piece[] pieces) {
+        StringBuilder b = new StringBuilder();
+        for (Installer.Piece piece : pieces) b.append(piece.id).append('=').append(installedVersion(piece)).append(';');
+        return b.toString();
+    }
+    private void renderUpdateRows(String[] rows) {
+        if (updateRows == null) return;
+        Installer.Piece[] pieces = UpdateCheck.pieces();
+        updateRows.removeAllViews();
+        for (int i = 0; i < pieces.length; i++) {
+            String row = rows != null && i < rows.length ? rows[i] : null;
+            if (row == null) row = UpdateCheck.checkingText(pieces[i].displayName, installedVersion(pieces[i]));
+            int color = row.contains("update available") ? Color.rgb(175,115,0) : Color.DKGRAY;
+            updateRows.addView(text(row, 14, color, false));
+            addDownload(updateRows, pieces[i]);
+        }
+    }
+    // Runs on hub open (onResume) and from the manual button. Async: the
+    // screen paints first, each row updates when its answer lands.
+    private void maybeCheckUpdates(boolean manual) {
+        final Installer.Piece[] pieces = UpdateCheck.pieces();
+        final String snapshot = updateSnapshot(pieces);
+        boolean changed = lastUpdateSnapshot != null && !snapshot.equals(lastUpdateSnapshot);
+        synchronized (MainActivity.class) {
+            if (!UpdateCheck.shouldCheck(manual, updateInFlight, System.currentTimeMillis(), lastUpdateStartedMs, changed)) return;
+            updateInFlight = true; lastUpdateStartedMs = System.currentTimeMillis();
+        }
+        final String[] result = new String[pieces.length];
+        renderUpdateRows(result);
+        new Thread(() -> {
+            try {
+                for (int i = 0; i < pieces.length; i++) {
+                    String tag = "";
+                    try {
+                        HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/" + pieces[i].repo + "/releases/latest").openConnection();
+                        c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                        c.setRequestProperty("User-Agent", Installer.USER_AGENT);
+                        c.setRequestProperty("Accept", "application/vnd.github+json");
+                        if (c.getResponseCode() == 200) {
+                            BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+                            StringBuilder b = new StringBuilder(); String line;
+                            while ((line = r.readLine()) != null) b.append(line);
+                            r.close(); tag = Versioning.parseTag(b.toString());
+                        }
+                        c.disconnect();
+                    } catch (Exception ignored) { tag = ""; }
+                    result[i] = UpdateCheck.rowText(pieces[i].displayName, installedVersion(pieces[i]), tag);
+                    final String[] partial = result.clone();
+                    runOnUiThread(() -> renderOnCurrent(partial));
+                }
+            } finally {
+                synchronized (MainActivity.class) {
+                    updateInFlight = false; lastUpdateRows = result.clone(); lastUpdateSnapshot = snapshot;
+                }
+                runOnUiThread(() -> renderOnCurrent(result.clone()));
+            }
         }).start();
+    }
+    private void renderOnCurrent(String[] rows) {
+        // After rotation the running check belongs to the old screen;
+        // paint its answers on whichever hub screen is showing now.
+        if (current instanceof MainActivity) ((MainActivity) current).renderUpdateRows(rows);
     }
 }

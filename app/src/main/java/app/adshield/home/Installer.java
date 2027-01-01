@@ -40,7 +40,7 @@ import java.util.Set;
 public final class Installer {
     public static final String AUTHORITY = "app.adshield.home.fileprovider";
     public static final String APK_MIME = "application/vnd.android.package-archive";
-    private static final String USER_AGENT = "Ad-Shield-Home/0.1.2";
+    static final String USER_AGENT = "Ad-Shield-Home/0.1.3";
 
     /** One downloadable piece: where it lives and what package it must be. */
     public static final class Piece {
