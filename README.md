@@ -1,6 +1,6 @@
 # Ad Shield Home
 
-Ad Shield Home is a small Android home screen for Ad Shield, Ad-Free Tube Setup, and Spotube. It brings their install and setup status together and links to each app. It does not change Ad Shield blocking or install updates for you.
+Ad Shield Home is a small Android home screen for Ad Shield, Ad-Free Tube Setup, MicroG, and Spotube. It brings their install and setup status together in one place. Each piece has a Download button right inside this app: tap Download and the newest file is downloaded directly, checked, and handed to Android's own installer, which asks you before installing. No web pages or browser are opened, and nothing installs silently. It does not change Ad Shield blocking.
 
 ## Three separate engines
 
@@ -14,7 +14,7 @@ Use the setup guide in order: install Ad Shield, allow its VPN prompt and enable
 
 Green means a positive check, yellow means unknown or needs a check, and red means missing or off. Text labels are shown with colors. Spotube settings are marked “confirmed by you”; this app cannot read them. Patch freshness is always shown as unknown unless Tube Setup itself reports it. Ad Shield status needs a compatible status provider; older versions may not provide live status. A known-bad list match is a reason to look, not an accusation.
 
-The update checker runs only when you tap its button. It checks GitHub release metadata and opens release pages; it does not download or install APKs. No accounts, cloud service, or analytics are used by this app. Network access is used only for release checks and opening download pages.
+The update checker runs only when you tap its button. It checks GitHub release metadata, and every row has a Download button that fetches that piece's newest file directly inside the app, including updates to Ad Shield Home itself. Downloaded files are checked before installing: the size and published fingerprint must match, the file must be the app it claims to be, and Ad Shield and Ad Shield Home downloads must carry the same signing key as the installed app when that can be read. Android may ask once for permission to let this app install the others ("Allow from this source"). No accounts, cloud service, or analytics are used by this app. Network access is used only for release checks and for downloading the app files you tap Download for.
 
 ## Build
 

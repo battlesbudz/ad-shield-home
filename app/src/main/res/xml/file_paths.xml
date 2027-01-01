@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Declarative record of the one folder ApkFileProvider may serve:
+     this app's cache/downloads. The provider enforces the same limit
+     in code with a canonical-path check. -->
+<paths>
+    <cache-path name="downloads" path="downloads/" />
+</paths>
